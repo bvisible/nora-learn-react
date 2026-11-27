@@ -6,6 +6,13 @@ import { sleep } from './utils'
 
 const LOCAL_KEY = 'nora_active_learn'
 const MAX_RESUME_AGE = 600_000 // 10 minutes
+
+/** The app a page belongs to, by its first path segment (« /mint/… » → « mint »). The desk's player saves its tour under
+ * the same key with no app: a React app never takes up the desk's tour (27.11: « Découvrir l'interface » resumed in the
+ * mint frame, about a menu it does not have). */
+export function appOfPath(path: string): string {
+  return (String(path || '').split('/').filter(Boolean)[0] || '').toLowerCase()
+}
 const MAX_LOCAL_AGE = 3_600_000 // 1 hour
 
 type EventHandler = (event: SessionEvent) => void
@@ -101,12 +108,14 @@ export class LearnSession {
   async resume(): Promise<boolean> {
     await loadTarget()
     try {
-      const saved = this._loadLocalState()
-      if (!saved || saved.learn_name !== this.learnName) return false
+      const loaded = this._loadLocalState()
+      const saved = loaded && loaded.learn_name === this.learnName ? loaded : null
 
+      // the server's progress: « Reprendre » takes up where the person left it (27.11: it started again at step 1)
       let result = await api.getLearnState(this.learnName)
 
       if (!result?.success) {
+        if (!saved) return false
         // Progress lost — re-start to create it
         result = await api.startLearn(this.learnName)
         if (!result?.success) return false
@@ -117,7 +126,7 @@ export class LearnSession {
       this._emit({ type: 'started', state: result })
 
       // Restore step position from localStorage
-      if (saved.current_step && saved.current_step > (result.current_step || 0)) {
+      if (saved?.current_step && saved.current_step > (result.current_step || 0)) {
         this.state.current_step = saved.current_step
       }
 
@@ -189,6 +198,9 @@ export class LearnSession {
     this._stopWatching()
     removeHighlight()
     this._dismissPopover()
+    // the bubble and the window leave with the step at once: the next ones come when the server has answered
+    this._emit({ type: 'popover', element: null, step: this.currentStep })
+    this._emit({ type: 'highlight', element: null, rect: null })
 
     try {
       const nextStep = (this.state.current_step || 0) + 1
@@ -209,7 +221,7 @@ export class LearnSession {
 
       this._saveLocalState()
       this._emit({ type: 'advanced', stepIndex: this.state.current_step, totalSteps: this.state.total_steps })
-      await sleep(500)
+      await sleep(150)
       await this._fetchAndDisplayStep()
     } catch (e) {
       console.error('[Nora Learn] advanceStep() error:', e)
@@ -463,6 +475,7 @@ export class LearnSession {
         total_steps: this.state.total_steps,
         title: this.state.title || this.state.learn_title || '',
         timestamp: Date.now(),
+        app: appOfPath(window.location.pathname),
       }
       localStorage.setItem(LOCAL_KEY, JSON.stringify(data))
     } catch { /* ignore */ }

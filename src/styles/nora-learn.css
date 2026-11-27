@@ -59,6 +59,9 @@
 
 /* Step buttons: Continue is the ink action */
 .nora-ls-step-buttons { display: flex; gap: 6px; margin-top: 10px; }
+/* a long step keeps its buttons in sight: they stay at the bottom of the card while its words scroll (27.11: Continue
+   sat 32 px under the bottom of the screen in a step of 522 px) */
+.nora-lp-messages .nora-ls-step-buttons { position: sticky; bottom: -14px; padding: 10px 0 14px; margin-bottom: -14px; background: #FFFFFF; }
 .nora-ls-btn { padding: 7px 14px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; transition: background 0.15s; font-family: inherit; }
 .nora-ls-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .nora-ls-do-it, .nora-ls-continue { background: #141414; color: #FFFDF8; }
@@ -201,6 +204,7 @@
 [data-theme="dark"] .nora-lp-header { border-bottom-color: rgba(255, 251, 245, 0.08); }
 [data-theme="dark"] .nora-lp-title { color: #FFFDF8; }
 [data-theme="dark"] .nora-lp-step { color: #FF8D64; }
+[data-theme="dark"] .nora-lp-messages .nora-ls-step-buttons { background: #221C16; }
 [data-theme="dark"] .nora-lp-btn { background: rgba(255, 251, 245, 0.08); color: #BFB5A4; }
 [data-theme="dark"] .nora-lp-btn:hover { background: rgba(255, 251, 245, 0.15); color: #FFFDF8; }
 [data-theme="dark"] .nora-ls-step-text, [data-theme="dark"] .nora-ls-step-text strong { color: #FFFDF8; }

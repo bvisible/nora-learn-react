@@ -395,6 +395,9 @@ async function executeHighlightActions(actions) {
 // src/core/session.ts
 var LOCAL_KEY = "nora_active_learn";
 var MAX_RESUME_AGE = 6e5;
+function appOfPath(path) {
+  return (String(path || "").split("/").filter(Boolean)[0] || "").toLowerCase();
+}
 var MAX_LOCAL_AGE = 36e5;
 var LearnSession = class {
   constructor(learnName, onEvent, config = {}, skipPrerequisites = false) {
@@ -455,17 +458,18 @@ var LearnSession = class {
   async resume() {
     await loadTarget();
     try {
-      const saved = this._loadLocalState();
-      if (!saved || saved.learn_name !== this.learnName) return false;
+      const loaded = this._loadLocalState();
+      const saved = loaded && loaded.learn_name === this.learnName ? loaded : null;
       let result = await getLearnState(this.learnName);
       if (!result?.success) {
+        if (!saved) return false;
         result = await startLearn(this.learnName);
         if (!result?.success) return false;
       }
       this.state = result;
       this.isActive = true;
       this._emit({ type: "started", state: result });
-      if (saved.current_step && saved.current_step > (result.current_step || 0)) {
+      if (saved?.current_step && saved.current_step > (result.current_step || 0)) {
         this.state.current_step = saved.current_step;
       }
       this._bindPageChange();
@@ -535,6 +539,8 @@ var LearnSession = class {
     this._stopWatching();
     removeHighlight();
     this._dismissPopover();
+    this._emit({ type: "popover", element: null, step: this.currentStep });
+    this._emit({ type: "highlight", element: null, rect: null });
     try {
       const nextStep = (this.state.current_step || 0) + 1;
       if (this.state.is_test) {
@@ -554,7 +560,7 @@ var LearnSession = class {
       }
       this._saveLocalState();
       this._emit({ type: "advanced", stepIndex: this.state.current_step, totalSteps: this.state.total_steps });
-      await sleep(500);
+      await sleep(150);
       await this._fetchAndDisplayStep();
     } catch (e) {
       console.error("[Nora Learn] advanceStep() error:", e);
@@ -773,7 +779,8 @@ var LearnSession = class {
         current_step: this.state.current_step,
         total_steps: this.state.total_steps,
         title: this.state.title || this.state.learn_title || "",
-        timestamp: Date.now()
+        timestamp: Date.now(),
+        app: appOfPath(window.location.pathname)
       };
       localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
     } catch {
@@ -1481,9 +1488,11 @@ function StepPopover({
     };
     window.addEventListener("scroll", follow, true);
     window.addEventListener("resize", follow);
+    const watch = window.setInterval(follow, 250);
     return () => {
       window.removeEventListener("scroll", follow, true);
       window.removeEventListener("resize", follow);
+      window.clearInterval(watch);
       onPlaced?.(null);
     };
   }, [element, step]);
@@ -1555,6 +1564,8 @@ function positionPopover(pop, element) {
   const spaceAbove = refTop;
   const spaceBelow = vpH - refBottom;
   const spaceRight = vpW - rect.right;
+  const fitsBelow = spaceBelow >= height + gap + 8;
+  const fitsAbove = spaceAbove >= height + gap + 8;
   const isInput = element.matches("input, textarea, select, [contenteditable]") || !!element.closest(".frappe-control")?.querySelector("input, select");
   const dialog = document.querySelector(DIALOG);
   const inDialog = !!dialog && dialog.contains(element);
@@ -1576,15 +1587,19 @@ function positionPopover(pop, element) {
     top = refTop;
     left = rect.right + gap;
     posClass = "nora-pop-right";
-  } else if (spaceBelow >= 180) {
+  } else if (fitsBelow) {
     top = refBottom + gap;
     left = rect.left;
     posClass = "nora-pop-bottom";
+  } else if (fitsAbove) {
+    top = refTop - gap;
+    left = rect.left;
+    posClass = "nora-pop-top";
   } else if (spaceRight >= 450) {
     top = refTop;
     left = rect.right + gap;
     posClass = "nora-pop-right";
-  } else if (spaceAbove >= 150) {
+  } else if (spaceAbove > spaceBelow) {
     top = refTop - gap;
     left = rect.left + rect.width / 2 - 210;
     posClass = "nora-pop-top";
@@ -1646,9 +1661,11 @@ function StepVeil({ element, whole }) {
     };
     window.addEventListener("scroll", follow, true);
     window.addEventListener("resize", follow);
+    const watch = window.setInterval(follow, 250);
     return () => {
       window.removeEventListener("scroll", follow, true);
       window.removeEventListener("resize", follow);
+      window.clearInterval(watch);
     };
   }, [element]);
   if (typeof document === "undefined" || document.querySelector(DIALOG2)) return null;
@@ -1789,16 +1806,19 @@ function NoraLearnProvider({ config = {}, children }) {
   }, []);
   (0, import_react7.useEffect)(() => {
     const saved = LearnSession.getSavedState();
-    if (saved && !session.isActive) {
+    const here = appOfPath((config.getCurrentRoute || (() => window.location.pathname))());
+    if (saved && saved.app && saved.app === here && !session.isActive) {
       session.resumeLearn(saved.learn_name).then((ok) => {
         if (!ok) LearnSession.clearSavedState();
       });
     }
+    refreshLearns();
   }, []);
   const handleStartLearn = (0, import_react7.useCallback)(
     async (name, skipPrerequisites = false) => {
       setShowPopup(false);
-      const ok = await session.startLearn(name, skipPrerequisites);
+      const inProgress = matchingLearns.some((learn) => learn.name === name && learn.in_progress);
+      const ok = inProgress && !skipPrerequisites && await session.resumeLearn(name) || await session.startLearn(name, skipPrerequisites);
       if (ok && session.state?.recommended_prerequisites?.length && !skipPrerequisites) {
         setPrereqDialog({
           open: true,
@@ -1808,7 +1828,7 @@ function NoraLearnProvider({ config = {}, children }) {
       }
       return ok;
     },
-    [session]
+    [session, matchingLearns]
   );
   const handleStopLearn = (0, import_react7.useCallback)(() => {
     session.stopLearn();
@@ -1840,7 +1860,7 @@ function NoraLearnProvider({ config = {}, children }) {
   const showStepPopover = !!(session.isActive && session.popoverElement && session.popoverStep && session.popoverStep === session.currentStep && session.popoverStep.highlight_actions?.length);
   const [bubbleRect, setBubbleRect] = (0, import_react7.useState)(null);
   const pointsAtNothing = !!session.currentStep && !session.currentStep.highlight_actions?.length;
-  const sidebarTitle = session.state?.title || session.state?.learn_title || "";
+  const sidebarTitle = decodeEntities(session.state?.title || session.state?.learn_title || "");
   return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
     NoraLearnContext.Provider,
     {
@@ -1920,6 +1940,16 @@ function NoraLearnProvider({ config = {}, children }) {
       ]
     }
   );
+}
+function decodeEntities(text) {
+  if (!text || text.indexOf("&") < 0 || typeof document === "undefined") return text;
+  const area = document.createElement("textarea");
+  let out = text;
+  for (let i = 0; i < 2 && out.indexOf("&") >= 0; i++) {
+    area.innerHTML = out;
+    out = area.value;
+  }
+  return out;
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {

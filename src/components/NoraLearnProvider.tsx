@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import type { NoraLearnConfig, StepData } from '../core/types'
 import { setCsrfToken } from '../core/api'
-import { LearnSession } from '../core/session'
+import { LearnSession, appOfPath } from '../core/session'
 import { useLearnSession } from '../hooks/useLearnSession'
 import { useAvailableLearns } from '../hooks/useAvailableLearns'
 import { useRouteChange } from '../hooks/useRouteChange'
@@ -79,14 +79,18 @@ export function NoraLearnProvider({ config = {}, children }: NoraLearnProviderPr
     return () => clearTimeout(timer)
   }, [])
 
-  // Auto-resume from localStorage
+  // Auto-resume from localStorage: only a tour this app saved (the desk's player keeps its own under the same key, and
+  // keeps it: it is not cleared from here)
   useEffect(() => {
     const saved = LearnSession.getSavedState()
-    if (saved && !session.isActive) {
+    const here = appOfPath((config.getCurrentRoute || (() => window.location.pathname))())
+    if (saved && saved.app && saved.app === here && !session.isActive) {
       session.resumeLearn(saved.learn_name).then((ok) => {
         if (!ok) LearnSession.clearSavedState()
       })
     }
+    // the list of tours read fresh: the desk's boot is kept a while, and a tour finished a moment ago was offered again
+    refreshLearns()
     // Only on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -95,7 +99,10 @@ export function NoraLearnProvider({ config = {}, children }: NoraLearnProviderPr
   const handleStartLearn = useCallback(
     async (name: string, skipPrerequisites = false) => {
       setShowPopup(false)
-      const ok = await session.startLearn(name, skipPrerequisites)
+      // a tour in progress is taken up where the person left it (« Reprendre »), not started again
+      const inProgress = matchingLearns.some((learn) => learn.name === name && learn.in_progress)
+      const ok = (inProgress && !skipPrerequisites && (await session.resumeLearn(name))) ||
+        (await session.startLearn(name, skipPrerequisites))
 
       // Check for recommended prerequisites after start
       if (ok && session.state?.recommended_prerequisites?.length && !skipPrerequisites) {
@@ -108,7 +115,7 @@ export function NoraLearnProvider({ config = {}, children }: NoraLearnProviderPr
 
       return ok
     },
-    [session]
+    [session, matchingLearns]
   )
 
   const handleStopLearn = useCallback(() => {
@@ -158,7 +165,7 @@ export function NoraLearnProvider({ config = {}, children }: NoraLearnProviderPr
   const pointsAtNothing = !!session.currentStep && !session.currentStep.highlight_actions?.length
 
   // Sidebar title
-  const sidebarTitle = session.state?.title || session.state?.learn_title || ''
+  const sidebarTitle = decodeEntities(session.state?.title || session.state?.learn_title || '')
 
   return (
     <NoraLearnContext.Provider
@@ -241,4 +248,17 @@ export function NoraLearnProvider({ config = {}, children }: NoraLearnProviderPr
       />
     </NoraLearnContext.Provider>
   )
+}
+
+/** A title the server gave escaped (« Découvrir l&amp;#39;interface »), read back as the text a person reads. */
+function decodeEntities(text: string): string {
+  if (!text || text.indexOf('&') < 0 || typeof document === 'undefined') return text
+  const area = document.createElement('textarea')
+  let out = text
+  // twice escaped at most: « &amp;#39; » → « &#39; » → « ' »
+  for (let i = 0; i < 2 && out.indexOf('&') >= 0; i++) {
+    area.innerHTML = out
+    out = area.value
+  }
+  return out
 }

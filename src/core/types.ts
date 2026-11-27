@@ -117,7 +117,7 @@ export type SessionEvent =
   | { type: 'completed'; nextLearn?: string; nextLearnTitle?: string }
   | { type: 'error'; message: string }
   | { type: 'highlight'; element: HTMLElement | null; rect: DOMRect | null }
-  | { type: 'popover'; element: HTMLElement | null; step: StepData }
+  | { type: 'popover'; element: HTMLElement | null; step: StepData | null }
 
 // Saved learn state in localStorage
 export interface SavedLearnState {
@@ -126,6 +126,8 @@ export interface SavedLearnState {
   total_steps: number
   title: string
   timestamp: number
+  /** the app that saved it (its first path segment); none: the desk's player */
+  app?: string
 }
 
 // Global window augmentation for Frappe boot data

@@ -37,9 +37,12 @@ export function StepVeil({ element, whole }: StepVeilProps) {
     }
     window.addEventListener('scroll', follow, true)
     window.addEventListener('resize', follow)
+    // the window follows a target that moves without a scroll event the page sees (as the bubble does)
+    const watch = window.setInterval(follow, 250)
     return () => {
       window.removeEventListener('scroll', follow, true)
       window.removeEventListener('resize', follow)
+      window.clearInterval(watch)
     }
   }, [element])
 

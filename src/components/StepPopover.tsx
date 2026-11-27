@@ -61,9 +61,13 @@ export function StepPopover({
     }
     window.addEventListener('scroll', follow, true)
     window.addEventListener('resize', follow)
+    // and when its target moves without a scroll event the page sees (a list that scrolls itself, a row redrawn): read
+    // again four times a second (27.11: the bubble stayed while the rows of a list moved under it)
+    const watch = window.setInterval(follow, 250)
     return () => {
       window.removeEventListener('scroll', follow, true)
       window.removeEventListener('resize', follow)
+      window.clearInterval(watch)
       onPlaced?.(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -151,6 +155,10 @@ function positionPopover(pop: HTMLElement, element: HTMLElement): void {
   const spaceAbove = refTop
   const spaceBelow = vpH - refBottom
   const spaceRight = vpW - rect.right
+  // whether the bubble, as tall as it is, fits under or over its target (27.11: judged on 180 px, a bubble of 261 px was
+  // pushed back up over the row it pointed at)
+  const fitsBelow = spaceBelow >= height + gap + 8
+  const fitsAbove = spaceAbove >= height + gap + 8
 
   const isInput = element.matches('input, textarea, select, [contenteditable]') ||
     !!element.closest('.frappe-control')?.querySelector('input, select')
@@ -178,15 +186,19 @@ function positionPopover(pop: HTMLElement, element: HTMLElement): void {
     top = refTop
     left = rect.right + gap
     posClass = 'nora-pop-right'
-  } else if (spaceBelow >= 180) {
+  } else if (fitsBelow) {
     top = refBottom + gap
     left = rect.left
     posClass = 'nora-pop-bottom'
+  } else if (fitsAbove) {
+    top = refTop - gap
+    left = rect.left
+    posClass = 'nora-pop-top'
   } else if (spaceRight >= 450) {
     top = refTop
     left = rect.right + gap
     posClass = 'nora-pop-right'
-  } else if (spaceAbove >= 150) {
+  } else if (spaceAbove > spaceBelow) {
     top = refTop - gap
     left = rect.left + rect.width / 2 - 210
     posClass = 'nora-pop-top'

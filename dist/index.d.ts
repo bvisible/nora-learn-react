@@ -132,7 +132,7 @@ type SessionEvent = {
 } | {
     type: 'popover';
     element: HTMLElement | null;
-    step: StepData;
+    step: StepData | null;
 };
 interface SavedLearnState {
     learn_name: string;
@@ -140,6 +140,8 @@ interface SavedLearnState {
     total_steps: number;
     title: string;
     timestamp: number;
+    /** the app that saved it (its first path segment); none: the desk's player */
+    app?: string;
 }
 declare global {
     interface Window {
