@@ -12,6 +12,10 @@ interface LearnSidebarProps {
   totalSteps: number
   currentStep: StepData | null
   highlightRect: DOMRect | null
+  /** The step speaks in its bubble: the card is its frame alone (title, count, controls). */
+  bubbleShown?: boolean
+  /** The bubble's box: the card never sits under it. */
+  bubbleRect?: DOMRect | null
   isCompleted: boolean
   nextLearn?: string
   nextLearnTitle?: string
@@ -34,10 +38,12 @@ export function LearnSidebar({
   totalSteps,
   currentStep,
   highlightRect,
+  bubbleShown = false,
+  bubbleRect = null,
   isCompleted,
   nextLearn,
   nextLearnTitle,
-  noraIconUrl = '/assets/nora/images/nora_icon.svg',
+  noraIconUrl = '/assets/nora/images/nora-orb.svg',
   translateFn,
   onClose,
   onFinish,
@@ -51,7 +57,7 @@ export function LearnSidebar({
 
   if (!isOpen) return null
 
-  const pos = computePosition(highlightRect)
+  const pos = computePosition(highlightRect, bubbleRect)
   const progress = totalSteps > 0 ? Math.round(((stepIndex + 1) / totalSteps) * 100) : 0
 
   const stepMessageData: StepMessageData | null = currentStep
@@ -68,7 +74,7 @@ export function LearnSidebar({
 
   const sidebar = (
     <div
-      className={`nora-lp nora-lp-${pos.h} nora-lp-${pos.v}`}
+      className={`nora-lp nora-lp-${pos.h} nora-lp-${pos.v}${bubbleShown && !isCompleted ? ' nora-lp-quiet' : ''}`}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
@@ -107,7 +113,7 @@ export function LearnSidebar({
             onClose={onClose}
             noraIconUrl={noraIconUrl}
           />
-        ) : stepMessageData ? (
+        ) : stepMessageData && !bubbleShown ? (
           <StepMessage
             data={stepMessageData}
             onDoIt={onDoIt}
@@ -178,7 +184,9 @@ function CompletionMessage({
 
 // ========== Position computation ==========
 
-function computePosition(targetRect: DOMRect | null): { h: 'left' | 'right'; v: 'top' | 'bottom' } {
+type Corner = { h: 'left' | 'right'; v: 'top' | 'bottom' }
+
+function computePosition(targetRect: DOMRect | null, bubbleRect: DOMRect | null = null): Corner {
   if (!targetRect) return { h: 'left', v: 'bottom' }
 
   const vpW = window.innerWidth
@@ -186,8 +194,28 @@ function computePosition(targetRect: DOMRect | null): { h: 'left' | 'right'; v: 
   const cx = targetRect.left + targetRect.width / 2
   const cy = targetRect.top + targetRect.height / 2
 
-  return {
+  const asked: Corner = {
     h: cx < vpW / 2 ? 'right' : 'left',
     v: cy > vpH / 2 ? 'top' : 'bottom',
   }
+  if (!bubbleRect) return asked
+  // The card never sits under the step's bubble: the first corner the bubble leaves free, the asked one first
+  // (27.11, the desk's player: beside a tall target the bubble hid the card's buttons, its cross with them).
+  const other = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const
+  const corners: Corner[] = [asked, { h: other[asked.h], v: asked.v }, { h: asked.h, v: other[asked.v] }, { h: other[asked.h], v: other[asked.v] }]
+  const free = corners.find((c) => !overlaps(cardRectAt(c, vpW, vpH), bubbleRect))
+  return free || asked
+}
+
+// Where the card would be in a corner (nora-learn.css: 380 px wide, 16 px from the sides, 80 px from the top)
+function cardRectAt({ h, v }: Corner, vpW: number, vpH: number) {
+  const width = 380
+  const height = (document.querySelector('.nora-lp') as HTMLElement | null)?.offsetHeight || 120
+  const left = h === 'left' ? 16 : vpW - 16 - width
+  const top = v === 'top' ? 80 : vpH - 16 - height
+  return { left, top, right: left + width, bottom: top + height }
+}
+
+function overlaps(a: { left: number; top: number; right: number; bottom: number }, b: DOMRect) {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }

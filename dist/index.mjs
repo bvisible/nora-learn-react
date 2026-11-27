@@ -1,5 +1,5 @@
 // src/components/NoraLearnProvider.tsx
-import { createContext, useContext, useState as useState4, useEffect as useEffect6, useCallback as useCallback3, useRef as useRef5 } from "react";
+import { createContext, useContext, useState as useState5, useEffect as useEffect6, useCallback as useCallback3, useRef as useRef4 } from "react";
 
 // src/core/api.ts
 var _csrfToken;
@@ -697,7 +697,6 @@ var LearnSession = class {
       this._popoverEl.remove();
       this._popoverEl = null;
     }
-    document.getElementById("nora-step-popover")?.remove();
   }
   // ========== Click Listener ==========
   _clearClickListener() {
@@ -1054,7 +1053,6 @@ function useRouteChange(callback) {
 import { createPortal } from "react-dom";
 
 // src/components/StepMessage.tsx
-import { useEffect as useEffect4, useRef as useRef3 } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 function StepMessage({
   data,
@@ -1066,19 +1064,11 @@ function StepMessage({
   translateFn
 }) {
   const __ = (t) => translate(t, translateFn);
-  const buttonsRef = useRef3(null);
   const actionableTypes = ["click", "navigate", "set_value", "submit_form"];
   const showDoIt = data.has_execute_actions && actionableTypes.includes(data.action_type);
   const showContinue = !data.has_wait_condition || data.is_checkpoint;
-  useEffect4(() => {
-    const el = buttonsRef.current;
-    if (!el) return;
-    const timer = setTimeout(() => {
-      el.classList.remove("nora-ls-buttons-hidden");
-    }, 2e3);
-    return () => clearTimeout(timer);
-  }, [data.step_index]);
-  const handleContinue = () => {
+  const handleContinue = (e) => {
+    if (e.detail > 1) return;
     if (validationRule && !holds(validationRule)) {
       onValidationFail?.(validationErrorMessage || __("Please complete this step first."));
       return;
@@ -1086,13 +1076,6 @@ function StepMessage({
     onContinue?.();
   };
   return /* @__PURE__ */ jsxs("div", { className: "nora-ls-step-message", style: { animation: "nora-lp-fadeIn 0.3s ease" }, children: [
-    /* @__PURE__ */ jsxs("div", { className: "nora-ls-step-badge", children: [
-      __("Step"),
-      " ",
-      data.step_index + 1,
-      "/",
-      data.total_steps
-    ] }),
     /* @__PURE__ */ jsx(
       "div",
       {
@@ -1100,11 +1083,12 @@ function StepMessage({
         dangerouslySetInnerHTML: { __html: renderMarkdown(data.explanation) }
       }
     ),
-    (showDoIt || showContinue) && /* @__PURE__ */ jsxs("div", { ref: buttonsRef, className: "nora-ls-step-buttons nora-ls-buttons-hidden", children: [
+    (showDoIt || showContinue) && // the buttons come with their step: every Continue answers at once (they came 2 s after it)
+    /* @__PURE__ */ jsxs("div", { className: "nora-ls-step-buttons", children: [
       showDoIt && /* @__PURE__ */ jsx("button", { className: "nora-ls-btn nora-ls-do-it", onClick: onDoIt, children: __("Do it for me") }),
       showContinue && /* @__PURE__ */ jsxs("button", { className: "nora-ls-btn nora-ls-continue", onClick: handleContinue, children: [
         __("Continue"),
-        " \u25B8"
+        " \u2192"
       ] })
     ] })
   ] });
@@ -1120,10 +1104,12 @@ function LearnSidebar({
   totalSteps,
   currentStep,
   highlightRect,
+  bubbleShown = false,
+  bubbleRect = null,
   isCompleted,
   nextLearn,
   nextLearnTitle,
-  noraIconUrl = "/assets/nora/images/nora_icon.svg",
+  noraIconUrl = "/assets/nora/images/nora-orb.svg",
   translateFn,
   onClose,
   onFinish,
@@ -1135,7 +1121,7 @@ function LearnSidebar({
 }) {
   const __ = (t) => translate(t, translateFn);
   if (!isOpen) return null;
-  const pos = computePosition(highlightRect);
+  const pos = computePosition(highlightRect, bubbleRect);
   const progress = totalSteps > 0 ? Math.round((stepIndex + 1) / totalSteps * 100) : 0;
   const stepMessageData = currentStep ? {
     step_index: stepIndex,
@@ -1149,7 +1135,7 @@ function LearnSidebar({
   const sidebar = /* @__PURE__ */ jsxs2(
     "div",
     {
-      className: `nora-lp nora-lp-${pos.h} nora-lp-${pos.v}`,
+      className: `nora-lp nora-lp-${pos.h} nora-lp-${pos.v}${bubbleShown && !isCompleted ? " nora-lp-quiet" : ""}`,
       onMouseDown: (e) => e.stopPropagation(),
       onClick: (e) => e.stopPropagation(),
       onKeyDown: (e) => e.stopPropagation(),
@@ -1185,7 +1171,7 @@ function LearnSidebar({
             onClose,
             noraIconUrl
           }
-        ) : stepMessageData ? /* @__PURE__ */ jsx2(
+        ) : stepMessageData && !bubbleShown ? /* @__PURE__ */ jsx2(
           StepMessage,
           {
             data: stepMessageData,
@@ -1246,16 +1232,31 @@ function CompletionMessage({
     ] })
   ] });
 }
-function computePosition(targetRect) {
+function computePosition(targetRect, bubbleRect = null) {
   if (!targetRect) return { h: "left", v: "bottom" };
   const vpW = window.innerWidth;
   const vpH = window.innerHeight;
   const cx = targetRect.left + targetRect.width / 2;
   const cy = targetRect.top + targetRect.height / 2;
-  return {
+  const asked = {
     h: cx < vpW / 2 ? "right" : "left",
     v: cy > vpH / 2 ? "top" : "bottom"
   };
+  if (!bubbleRect) return asked;
+  const other = { left: "right", right: "left", top: "bottom", bottom: "top" };
+  const corners = [asked, { h: other[asked.h], v: asked.v }, { h: asked.h, v: other[asked.v] }, { h: other[asked.h], v: other[asked.v] }];
+  const free = corners.find((c) => !overlaps(cardRectAt(c, vpW, vpH), bubbleRect));
+  return free || asked;
+}
+function cardRectAt({ h, v }, vpW, vpH) {
+  const width = 380;
+  const height = document.querySelector(".nora-lp")?.offsetHeight || 120;
+  const left = h === "left" ? 16 : vpW - 16 - width;
+  const top = v === "top" ? 80 : vpH - 16 - height;
+  return { left, top, right: left + width, bottom: top + height };
+}
+function overlaps(a, b) {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
 // src/components/LearnPopup.tsx
@@ -1384,49 +1385,137 @@ function LearnPopup({
 }
 
 // src/components/StepPopover.tsx
-import { useEffect as useEffect5, useRef as useRef4 } from "react";
+import { useEffect as useEffect4, useRef as useRef3 } from "react";
 import { createPortal as createPortal3 } from "react-dom";
 import { jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
-function StepPopover({ element, step, stepIndex, totalSteps, translateFn }) {
+var pressedByKeyboard = false;
+function StepPopover({
+  element,
+  step,
+  stepIndex,
+  totalSteps,
+  noraIconUrl = "/assets/nora/images/nora-orb.svg",
+  translateFn,
+  onContinue,
+  onDoIt,
+  onValidationFail,
+  onPlaced
+}) {
   const __ = (t) => translate(t, translateFn);
-  const popRef = useRef4(null);
-  useEffect5(() => {
-    if (!popRef.current || !element) return;
-    positionPopover(popRef.current, element);
+  const popRef = useRef3(null);
+  const continueRef = useRef3(null);
+  useEffect4(() => {
+    const pop = popRef.current;
+    if (!pop || !element) return;
+    let queued = false;
+    const place = () => {
+      queued = false;
+      if (!element.isConnected) return;
+      positionPopover(pop, element);
+      onPlaced?.(pop.getBoundingClientRect());
+    };
+    place();
+    if (pressedByKeyboard) continueRef.current?.focus({ preventScroll: true });
+    const follow = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(place);
+    };
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => {
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+      onPlaced?.(null);
+    };
   }, [element, step]);
   if (!element) return null;
   const badge = `${__("Step")} ${stepIndex + 1}/${totalSteps}`;
-  const popover = /* @__PURE__ */ jsxs4("div", { ref: popRef, id: "nora-step-popover", className: "nora-pop-bottom", children: [
-    /* @__PURE__ */ jsx4("div", { className: "nora-pop-arrow" }),
-    /* @__PURE__ */ jsx4("div", { className: "nora-pop-badge", children: badge }),
-    /* @__PURE__ */ jsx4(
-      "div",
-      {
-        className: "nora-pop-text",
-        dangerouslySetInnerHTML: { __html: renderMarkdown(step.explanation || "") }
-      }
-    )
-  ] });
+  const actionableTypes = ["click", "navigate", "set_value", "submit_form"];
+  const showDoIt = !!step.execute_actions?.length && actionableTypes.includes(step.action_type);
+  const showContinue = !step.wait_condition || !!step.is_checkpoint;
+  const handleContinue = (e) => {
+    if (e.detail > 1) return;
+    pressedByKeyboard = e.detail === 0;
+    if (step.validation_rule && !holds(step.validation_rule)) {
+      onValidationFail?.(step.on_error_message || __("Please complete this step first."));
+      return;
+    }
+    onContinue?.();
+  };
+  const popover = /* @__PURE__ */ jsxs4(
+    "div",
+    {
+      ref: popRef,
+      id: "nora-step-popover",
+      className: "nora-pop-bottom",
+      role: "dialog",
+      "aria-label": badge,
+      onMouseDown: (e) => e.stopPropagation(),
+      onClick: (e) => e.stopPropagation(),
+      children: [
+        /* @__PURE__ */ jsx4("div", { className: "nora-pop-arrow" }),
+        /* @__PURE__ */ jsxs4("div", { className: "nora-pop-head", children: [
+          /* @__PURE__ */ jsx4("img", { className: "nora-pop-orb", src: noraIconUrl, alt: "" }),
+          /* @__PURE__ */ jsx4("span", { className: "nora-pop-badge", children: badge })
+        ] }),
+        /* @__PURE__ */ jsx4(
+          "div",
+          {
+            className: "nora-pop-text",
+            dangerouslySetInnerHTML: { __html: renderMarkdown(step.explanation || "") }
+          }
+        ),
+        (showDoIt || showContinue) && /* @__PURE__ */ jsxs4("div", { className: "nora-pop-actions", children: [
+          showDoIt && /* @__PURE__ */ jsx4("button", { type: "button", className: "nora-ls-btn nora-ls-do-it", onClick: onDoIt, children: __("Do it for me") }),
+          showContinue && /* @__PURE__ */ jsxs4("button", { ref: continueRef, type: "button", className: "nora-ls-btn nora-ls-continue", onClick: handleContinue, children: [
+            __("Continue"),
+            " \u2192"
+          ] })
+        ] })
+      ]
+    }
+  );
   return createPortal3(popover, document.body);
 }
+var DIALOG = '.modal.show .modal-dialog, .modal.in .modal-dialog, [role="dialog"][data-state="open"]';
 function positionPopover(pop, element) {
   const rect = element.getBoundingClientRect();
   const gap = 12;
   const vpW = window.innerWidth;
   const vpH = window.innerHeight;
+  const height = pop.offsetHeight || 200;
   const isLarge = rect.height > 200;
   const refTop = rect.top;
   const refBottom = isLarge ? Math.min(rect.top + 80, rect.bottom) : rect.bottom;
+  const refCenterY = (refTop + refBottom) / 2;
   pop.classList.remove("nora-pop-top", "nora-pop-bottom", "nora-pop-left", "nora-pop-right");
   let top;
   let left;
   let posClass;
+  let maxWidth = null;
   const spaceAbove = refTop;
   const spaceBelow = vpH - refBottom;
   const spaceRight = vpW - rect.right;
   const isInput = element.matches("input, textarea, select, [contenteditable]") || !!element.closest(".frappe-control")?.querySelector("input, select");
-  if (isInput && spaceRight >= 300) {
+  const dialog = document.querySelector(DIALOG);
+  const inDialog = !!dialog && dialog.contains(element);
+  const dialogRect = inDialog ? dialog.getBoundingClientRect() : null;
+  if (isInput && dialogRect && vpW - dialogRect.right >= 360) {
     top = rect.top;
+    left = dialogRect.right + gap;
+    posClass = "nora-pop-right";
+    maxWidth = vpW - left - 16;
+  } else if (isInput && dialogRect && refTop - gap >= height + 8) {
+    top = refTop - gap;
+    left = Math.max(8, rect.left);
+    posClass = "nora-pop-top";
+  } else if (isInput && spaceRight >= 300) {
+    top = rect.top;
+    left = rect.right + gap;
+    posClass = "nora-pop-right";
+  } else if (isLarge && spaceRight >= 450) {
+    top = refTop;
     left = rect.right + gap;
     posClass = "nora-pop-right";
   } else if (spaceBelow >= 180) {
@@ -1446,19 +1535,78 @@ function positionPopover(pop, element) {
     left = rect.left + rect.width / 2 - 210;
     posClass = "nora-pop-bottom";
   }
-  left = Math.max(8, Math.min(left, vpW - 440));
+  const width = maxWidth ? Math.min(420, maxWidth) : 420;
+  left = Math.max(8, Math.min(left, vpW - width - 20));
   top = Math.max(8, Math.min(top, vpH - 100));
+  const narrowed = maxWidth ? `max-width:${maxWidth}px;` : "";
   pop.classList.add(posClass);
   if (posClass === "nora-pop-top") {
-    pop.style.cssText = `position:fixed;bottom:${vpH - top}px;left:${left}px;`;
+    pop.style.cssText = `position:fixed;bottom:${vpH - top}px;left:${left}px;${narrowed}`;
   } else {
-    pop.style.cssText = `position:fixed;top:${top}px;left:${left}px;`;
+    if (top + height > vpH - 8) top = Math.max(8, vpH - 8 - height);
+    pop.style.cssText = `position:fixed;top:${top}px;left:${left}px;${narrowed}`;
+  }
+  const placedTop = posClass === "nora-pop-top" ? top - height : top;
+  const popWidth = pop.offsetWidth || width;
+  const inside = placedTop >= rect.top && placedTop + height <= rect.bottom && left >= rect.left && left + popWidth <= rect.right;
+  pop.classList.toggle("nora-pop-inside", inside);
+  if (posClass === "nora-pop-top" || posClass === "nora-pop-bottom") {
+    const x = rect.left + rect.width / 2 - left;
+    pop.style.setProperty("--nora-pop-arrow-x", `${Math.max(24, Math.min(popWidth - 24, x))}px`);
+  } else {
+    const y = refCenterY - top;
+    pop.style.setProperty("--nora-pop-arrow-y", `${Math.max(22, Math.min(height - 22, y))}px`);
   }
 }
 
-// src/components/PrerequisiteDialog.tsx
+// src/components/StepVeil.tsx
+import { useEffect as useEffect5, useState as useState4 } from "react";
 import { createPortal as createPortal4 } from "react-dom";
-import { jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
+import { jsx as jsx5 } from "react/jsx-runtime";
+var DIALOG2 = '.modal.show, .modal.in, [role="dialog"][data-state="open"]';
+var PAD = 6;
+function typedIn(el) {
+  return el.matches("input, textarea, select, [contenteditable], .frappe-control, [data-fieldname]") || !!el.closest(".frappe-control");
+}
+function StepVeil({ element, whole }) {
+  const [rect, setRect] = useState4(null);
+  useEffect5(() => {
+    if (!element) {
+      setRect(null);
+      return;
+    }
+    let queued = false;
+    const read = () => {
+      queued = false;
+      if (element.isConnected) setRect(element.getBoundingClientRect());
+    };
+    read();
+    const follow = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(read);
+    };
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => {
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+    };
+  }, [element]);
+  if (typeof document === "undefined" || document.querySelector(DIALOG2)) return null;
+  if (element && typedIn(element)) return null;
+  if (!element && !whole) return null;
+  if (element && !rect) return null;
+  const style = element && rect ? { top: rect.top - PAD, left: rect.left - PAD, width: rect.width + 2 * PAD, height: rect.height + 2 * PAD } : { top: "50%", left: "50%", width: 0, height: 0 };
+  return createPortal4(
+    /* @__PURE__ */ jsx5("div", { id: "nora-learn-veil", className: element ? "" : "nora-veil-whole", style, "aria-hidden": "true" }),
+    document.body
+  );
+}
+
+// src/components/PrerequisiteDialog.tsx
+import { createPortal as createPortal5 } from "react-dom";
+import { jsx as jsx6, jsxs as jsxs5 } from "react/jsx-runtime";
 function PrerequisiteDialog({
   isOpen,
   prerequisites,
@@ -1468,7 +1616,7 @@ function PrerequisiteDialog({
 }) {
   const __ = (t) => translate(t, translateFn);
   if (!isOpen || !prerequisites.length) return null;
-  const dialog = /* @__PURE__ */ jsx5(
+  const dialog = /* @__PURE__ */ jsx6(
     "div",
     {
       style: {
@@ -1495,11 +1643,11 @@ function PrerequisiteDialog({
           },
           onClick: (e) => e.stopPropagation(),
           children: [
-            /* @__PURE__ */ jsx5("h3", { style: { margin: "0 0 12px", fontSize: 16, fontWeight: 600 }, children: __("Recommended Prerequisites") }),
-            /* @__PURE__ */ jsx5("p", { style: { margin: "0 0 12px", fontSize: 13, color: "#64748b" }, children: __("We recommend completing these formations first:") }),
-            /* @__PURE__ */ jsx5("ul", { style: { margin: "0 0 16px", paddingLeft: 20 }, children: prerequisites.map((p) => /* @__PURE__ */ jsx5("li", { style: { padding: "4px 0", fontWeight: 600 }, children: escapeHtml(p.title) }, p.name)) }),
+            /* @__PURE__ */ jsx6("h3", { style: { margin: "0 0 12px", fontSize: 16, fontWeight: 600 }, children: __("Recommended Prerequisites") }),
+            /* @__PURE__ */ jsx6("p", { style: { margin: "0 0 12px", fontSize: 13, color: "#64748b" }, children: __("We recommend completing these formations first:") }),
+            /* @__PURE__ */ jsx6("ul", { style: { margin: "0 0 16px", paddingLeft: 20 }, children: prerequisites.map((p) => /* @__PURE__ */ jsx6("li", { style: { padding: "4px 0", fontWeight: 600 }, children: escapeHtml(p.title) }, p.name)) }),
             /* @__PURE__ */ jsxs5("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end" }, children: [
-              /* @__PURE__ */ jsx5(
+              /* @__PURE__ */ jsx6(
                 "button",
                 {
                   style: {
@@ -1514,7 +1662,7 @@ function PrerequisiteDialog({
                   children: __("Do it first")
                 }
               ),
-              /* @__PURE__ */ jsx5(
+              /* @__PURE__ */ jsx6(
                 "button",
                 {
                   style: {
@@ -1537,11 +1685,11 @@ function PrerequisiteDialog({
       )
     }
   );
-  return createPortal4(dialog, document.body);
+  return createPortal5(dialog, document.body);
 }
 
 // src/components/NoraLearnProvider.tsx
-import { jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
+import { jsx as jsx7, jsxs as jsxs6 } from "react/jsx-runtime";
 var NoraLearnContext = createContext({
   startLearn: async () => false,
   stopLearn: () => {
@@ -1552,12 +1700,12 @@ function useNoraLearn() {
   return useContext(NoraLearnContext);
 }
 function NoraLearnProvider({ config = {}, children }) {
-  const [currentRoute, setCurrentRoute] = useState4(
+  const [currentRoute, setCurrentRoute] = useState5(
     () => (config.getCurrentRoute || (() => window.location.pathname))()
   );
-  const [showPopup, setShowPopup] = useState4(false);
-  const popupTimerRef = useRef5(null);
-  const [prereqDialog, setPrereqDialog] = useState4({ open: false, prerequisites: [], learnName: "" });
+  const [showPopup, setShowPopup] = useState5(false);
+  const popupTimerRef = useRef4(null);
+  const [prereqDialog, setPrereqDialog] = useState5({ open: false, prerequisites: [], learnName: "" });
   useEffect6(() => {
     if (config.csrfToken) setCsrfToken(config.csrfToken);
     else if (window.csrf_token) setCsrfToken(window.csrf_token);
@@ -1631,7 +1779,9 @@ function NoraLearnProvider({ config = {}, children }) {
       handleComplete();
     }
   }, [session.isCompleted, handleComplete]);
-  const showStepPopover = session.isActive && session.popoverElement && session.popoverStep && session.popoverStep.highlight_actions?.length;
+  const showStepPopover = !!(session.isActive && session.popoverElement && session.popoverStep && session.popoverStep === session.currentStep && session.popoverStep.highlight_actions?.length);
+  const [bubbleRect, setBubbleRect] = useState5(null);
+  const pointsAtNothing = !!session.currentStep && !session.currentStep.highlight_actions?.length;
   const sidebarTitle = session.state?.title || session.state?.learn_title || "";
   return /* @__PURE__ */ jsxs6(
     NoraLearnContext.Provider,
@@ -1643,7 +1793,7 @@ function NoraLearnProvider({ config = {}, children }) {
       },
       children: [
         children,
-        showPopup && !session.isActive && !session.isCompleted && matchingLearns.length > 0 && /* @__PURE__ */ jsx6(
+        showPopup && !session.isActive && !session.isCompleted && matchingLearns.length > 0 && /* @__PURE__ */ jsx7(
           LearnPopup,
           {
             learns: matchingLearns,
@@ -1653,7 +1803,7 @@ function NoraLearnProvider({ config = {}, children }) {
             onSnooze: snoozeRoute
           }
         ),
-        /* @__PURE__ */ jsx6(
+        /* @__PURE__ */ jsx7(
           LearnSidebar,
           {
             isOpen: session.isActive || session.isCompleted,
@@ -1663,6 +1813,8 @@ function NoraLearnProvider({ config = {}, children }) {
             totalSteps: session.totalSteps,
             currentStep: session.currentStep,
             highlightRect: session.highlightRect,
+            bubbleShown: showStepPopover,
+            bubbleRect: showStepPopover ? bubbleRect : null,
             isCompleted: session.isCompleted,
             nextLearn: session.nextLearn,
             nextLearnTitle: session.nextLearnTitle,
@@ -1677,17 +1829,24 @@ function NoraLearnProvider({ config = {}, children }) {
             onValidationFail: handleValidationFail
           }
         ),
-        showStepPopover && /* @__PURE__ */ jsx6(
+        session.isActive && /* @__PURE__ */ jsx7(StepVeil, { element: showStepPopover ? session.popoverElement : null, whole: pointsAtNothing }),
+        showStepPopover && /* @__PURE__ */ jsx7(
           StepPopover,
           {
             element: session.popoverElement,
             step: session.popoverStep,
             stepIndex: session.stepIndex,
             totalSteps: session.totalSteps,
-            translateFn: config.translate
-          }
+            noraIconUrl: config.noraIconUrl,
+            translateFn: config.translate,
+            onContinue: session.advanceStep,
+            onDoIt: session.executeStep,
+            onValidationFail: handleValidationFail,
+            onPlaced: setBubbleRect
+          },
+          session.stepIndex
         ),
-        /* @__PURE__ */ jsx6(
+        /* @__PURE__ */ jsx7(
           PrerequisiteDialog,
           {
             isOpen: prereqDialog.open,
@@ -1712,6 +1871,7 @@ export {
   PrerequisiteDialog,
   StepMessage,
   StepPopover,
+  StepVeil,
   advanceStep,
   cleanupDemoDocuments,
   completeLearn,

@@ -8,6 +8,7 @@ import { useRouteChange } from '../hooks/useRouteChange'
 import { LearnSidebar } from './LearnSidebar'
 import { LearnPopup } from './LearnPopup'
 import { StepPopover } from './StepPopover'
+import { StepVeil } from './StepVeil'
 import { PrerequisiteDialog } from './PrerequisiteDialog'
 
 interface NoraLearnContextType {
@@ -143,12 +144,18 @@ export function NoraLearnProvider({ config = {}, children }: NoraLearnProviderPr
     }
   }, [session.isCompleted, handleComplete])
 
-  // Determine if popover should show
-  const showStepPopover =
+  // The bubble is the current step's: the session sets it (`popover`) just before the step itself (`step`), with the
+  // same object, and a step that points at nothing never sets it, so a bubble left from a former step is not shown.
+  const showStepPopover = !!(
     session.isActive &&
     session.popoverElement &&
     session.popoverStep &&
+    session.popoverStep === session.currentStep &&
     session.popoverStep.highlight_actions?.length
+  )
+  const [bubbleRect, setBubbleRect] = useState<DOMRect | null>(null)
+  // The veil: around the bubble's target, or over the whole page for a step that points at nothing
+  const pointsAtNothing = !!session.currentStep && !session.currentStep.highlight_actions?.length
 
   // Sidebar title
   const sidebarTitle = session.state?.title || session.state?.learn_title || ''
@@ -183,6 +190,8 @@ export function NoraLearnProvider({ config = {}, children }: NoraLearnProviderPr
         totalSteps={session.totalSteps}
         currentStep={session.currentStep}
         highlightRect={session.highlightRect}
+        bubbleShown={showStepPopover}
+        bubbleRect={showStepPopover ? bubbleRect : null}
         isCompleted={session.isCompleted}
         nextLearn={session.nextLearn}
         nextLearnTitle={session.nextLearnTitle}
@@ -197,14 +206,25 @@ export function NoraLearnProvider({ config = {}, children }: NoraLearnProviderPr
         onValidationFail={handleValidationFail}
       />
 
-      {/* Step popover */}
+      {/* The veil over the page while a tour plays */}
+      {session.isActive && (
+        <StepVeil element={showStepPopover ? session.popoverElement : null} whole={pointsAtNothing} />
+      )}
+
+      {/* Step popover: the step's words and its buttons */}
       {showStepPopover && (
         <StepPopover
+          key={session.stepIndex}
           element={session.popoverElement}
           step={session.popoverStep!}
           stepIndex={session.stepIndex}
           totalSteps={session.totalSteps}
+          noraIconUrl={config.noraIconUrl}
           translateFn={config.translate}
+          onContinue={session.advanceStep}
+          onDoIt={session.executeStep}
+          onValidationFail={handleValidationFail}
+          onPlaced={setBubbleRect}
         />
       )}
 

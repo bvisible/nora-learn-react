@@ -438,8 +438,8 @@ export class LearnSession {
       this._popoverEl.remove()
       this._popoverEl = null
     }
-    // Also remove orphaned popovers
-    document.getElementById('nora-step-popover')?.remove()
+    // The bubble `#nora-step-popover` is React's (StepPopover, a portal): it goes with its step when the provider draws
+    // the next one. Removing it here took the node from under React, which kept drawing into a detached node.
   }
 
   // ========== Click Listener ==========

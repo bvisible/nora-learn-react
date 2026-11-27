@@ -3,6 +3,7 @@ export { NoraLearnProvider, useNoraLearn } from './components/NoraLearnProvider'
 export { LearnSidebar } from './components/LearnSidebar'
 export { LearnPopup } from './components/LearnPopup'
 export { StepPopover } from './components/StepPopover'
+export { StepVeil } from './components/StepVeil'
 export { StepMessage } from './components/StepMessage'
 export { PrerequisiteDialog } from './components/PrerequisiteDialog'
 

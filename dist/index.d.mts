@@ -182,6 +182,10 @@ interface LearnSidebarProps {
     totalSteps: number;
     currentStep: StepData | null;
     highlightRect: DOMRect | null;
+    /** The step speaks in its bubble: the card is its frame alone (title, count, controls). */
+    bubbleShown?: boolean;
+    /** The bubble's box: the card never sits under it. */
+    bubbleRect?: DOMRect | null;
     isCompleted: boolean;
     nextLearn?: string;
     nextLearnTitle?: string;
@@ -195,7 +199,7 @@ interface LearnSidebarProps {
     onNextLearn?: (name: string) => void;
     onValidationFail?: (message: string) => void;
 }
-declare function LearnSidebar({ isOpen, title, learnName, stepIndex, totalSteps, currentStep, highlightRect, isCompleted, nextLearn, nextLearnTitle, noraIconUrl, translateFn, onClose, onFinish, onRestart, onDoIt, onContinue, onNextLearn, onValidationFail, }: LearnSidebarProps): React.ReactPortal | null;
+declare function LearnSidebar({ isOpen, title, learnName, stepIndex, totalSteps, currentStep, highlightRect, bubbleShown, bubbleRect, isCompleted, nextLearn, nextLearnTitle, noraIconUrl, translateFn, onClose, onFinish, onRestart, onDoIt, onContinue, onNextLearn, onValidationFail, }: LearnSidebarProps): React.ReactPortal | null;
 
 interface LearnPopupProps {
     learns: LearnInfo[];
@@ -211,9 +215,21 @@ interface StepPopoverProps {
     step: StepData;
     stepIndex: number;
     totalSteps: number;
+    noraIconUrl?: string;
     translateFn?: (text: string) => string;
+    onContinue?: () => void;
+    onDoIt?: () => void;
+    onValidationFail?: (message: string) => void;
+    /** The bubble's box once placed: the card keeps clear of it. */
+    onPlaced?: (rect: DOMRect | null) => void;
 }
-declare function StepPopover({ element, step, stepIndex, totalSteps, translateFn }: StepPopoverProps): React.ReactPortal | null;
+declare function StepPopover({ element, step, stepIndex, totalSteps, noraIconUrl, translateFn, onContinue, onDoIt, onValidationFail, onPlaced, }: StepPopoverProps): React.ReactPortal | null;
+
+interface StepVeilProps {
+    element: HTMLElement | null;
+    whole: boolean;
+}
+declare function StepVeil({ element, whole }: StepVeilProps): React.ReactPortal | null;
 
 interface StepMessageProps {
     data: StepMessageData;
@@ -394,4 +410,4 @@ declare function executeAction(action: BrowserAction): Promise<void>;
  */
 declare function executeMany(actions: BrowserAction[]): Promise<void>;
 
-export { type AdvanceResult, type BrowserAction, type HighlightAction, type LearnInfo, LearnPopup, LearnSession, LearnSidebar, type LearnState, type NoraLearnConfig, NoraLearnProvider, PrerequisiteDialog, type SavedLearnState, type SessionEvent, type StepData, StepMessage, type StepMessageData, StepPopover, advanceStep, cleanupDemoDocuments, completeLearn, escapeHtml, executeAction, executeMany, findVisibleElement, getAvailableLearns, getCurrentUser, getLearnState, getStepAsMessage, getUserAvatarUrl, highlight, pauseLearn, removeHighlight, renderMarkdown, resetLearn, setCsrfToken, sleep, startLearn, translate, useAvailableLearns, useLearnSession, useNoraLearn, useRouteChange };
+export { type AdvanceResult, type BrowserAction, type HighlightAction, type LearnInfo, LearnPopup, LearnSession, LearnSidebar, type LearnState, type NoraLearnConfig, NoraLearnProvider, PrerequisiteDialog, type SavedLearnState, type SessionEvent, type StepData, StepMessage, type StepMessageData, StepPopover, StepVeil, advanceStep, cleanupDemoDocuments, completeLearn, escapeHtml, executeAction, executeMany, findVisibleElement, getAvailableLearns, getCurrentUser, getLearnState, getStepAsMessage, getUserAvatarUrl, highlight, pauseLearn, removeHighlight, renderMarkdown, resetLearn, setCsrfToken, sleep, startLearn, translate, useAvailableLearns, useLearnSession, useNoraLearn, useRouteChange };

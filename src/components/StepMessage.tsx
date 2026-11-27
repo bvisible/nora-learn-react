@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React from 'react'
 import { holds } from '../core/target'
 import type { StepMessageData } from '../core/types'
 import { renderMarkdown, translate } from '../core/utils'
@@ -23,23 +23,13 @@ export function StepMessage({
   translateFn,
 }: StepMessageProps) {
   const __ = (t: string) => translate(t, translateFn)
-  const buttonsRef = useRef<HTMLDivElement>(null)
-
   const actionableTypes = ['click', 'navigate', 'set_value', 'submit_form']
   const showDoIt = data.has_execute_actions && actionableTypes.includes(data.action_type)
   const showContinue = !data.has_wait_condition || data.is_checkpoint
 
-  // Reveal buttons after 2s
-  useEffect(() => {
-    const el = buttonsRef.current
-    if (!el) return
-    const timer = setTimeout(() => {
-      el.classList.remove('nora-ls-buttons-hidden')
-    }, 2000)
-    return () => clearTimeout(timer)
-  }, [data.step_index])
-
-  const handleContinue = () => {
+  const handleContinue = (e: React.MouseEvent) => {
+    // the second click of a double click lands on the next step's button: it is not a second Continue
+    if (e.detail > 1) return
     if (validationRule && !holds(validationRule)) {
       onValidationFail?.(validationErrorMessage || __('Please complete this step first.'))
       return
@@ -49,15 +39,14 @@ export function StepMessage({
 
   return (
     <div className="nora-ls-step-message" style={{ animation: 'nora-lp-fadeIn 0.3s ease' }}>
-      <div className="nora-ls-step-badge">
-        {__('Step')} {data.step_index + 1}/{data.total_steps}
-      </div>
+      {/* the step's number is the card's head (`.nora-lp-step`): not written a second time */}
       <div
         className="nora-ls-step-text"
         dangerouslySetInnerHTML={{ __html: renderMarkdown(data.explanation) }}
       />
       {(showDoIt || showContinue) && (
-        <div ref={buttonsRef} className="nora-ls-step-buttons nora-ls-buttons-hidden">
+        // the buttons come with their step: every Continue answers at once (they came 2 s after it)
+        <div className="nora-ls-step-buttons">
           {showDoIt && (
             <button className="nora-ls-btn nora-ls-do-it" onClick={onDoIt}>
               {__('Do it for me')}
@@ -65,7 +54,7 @@ export function StepMessage({
           )}
           {showContinue && (
             <button className="nora-ls-btn nora-ls-continue" onClick={handleContinue}>
-              {__('Continue')} ▸
+              {__('Continue')} →
             </button>
           )}
         </div>
