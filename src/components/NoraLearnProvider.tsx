@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import type { NoraLearnConfig, StepData } from '../core/types'
 import { setCsrfToken } from '../core/api'
 import { LearnSession, appOfPath } from '../core/session'
+import { findVisibleElement } from '../core/browser-actions'
 import { useLearnSession } from '../hooks/useLearnSession'
 import { useAvailableLearns } from '../hooks/useAvailableLearns'
 import { useRouteChange } from '../hooks/useRouteChange'
@@ -162,6 +163,12 @@ export function NoraLearnProvider({ config = {}, children }: NoraLearnProviderPr
     session.popoverStep.highlight_actions?.length
   )
   const [bubbleRect, setBubbleRect] = useState<DOMRect | null>(null)
+  // the step's target as it is on the page now: a list that draws its rows again (a virtual list, scrolled) takes the
+  // first node out; the step's selector finds its row again (27.11: the window stayed where the row had been)
+  const liveTarget = useLiveTarget(
+    showStepPopover ? session.popoverElement : null,
+    session.popoverStep?.highlight_actions?.[0]?.selector
+  )
   // The veil: around the bubble's target, or over the whole page for a step that points at nothing
   const pointsAtNothing = !!session.currentStep && !session.currentStep.highlight_actions?.length
 
@@ -216,14 +223,14 @@ export function NoraLearnProvider({ config = {}, children }: NoraLearnProviderPr
 
       {/* The veil over the page while a tour plays */}
       {session.isActive && (
-        <StepVeil element={showStepPopover ? session.popoverElement : null} whole={pointsAtNothing} />
+        <StepVeil element={liveTarget} whole={pointsAtNothing} />
       )}
 
       {/* Step popover: the step's words and its buttons */}
       {showStepPopover && (
         <StepPopover
           key={session.stepIndex}
-          element={session.popoverElement}
+          element={liveTarget}
           step={session.popoverStep!}
           stepIndex={session.stepIndex}
           totalSteps={session.totalSteps}
@@ -262,4 +269,21 @@ function decodeEntities(text: string): string {
     out = area.value
   }
   return out
+}
+
+/** The element a step points at, found again by the step's selector when the page took it out (it re-rendered). */
+function useLiveTarget(element: HTMLElement | null, selector: string | undefined): HTMLElement | null {
+  const [live, setLive] = useState<HTMLElement | null>(element)
+  useEffect(() => {
+    setLive(element)
+    if (!element || !selector) return
+    const watch = window.setInterval(() => {
+      setLive((current) => {
+        if (current && current.isConnected) return current
+        return findVisibleElement(selector) || current
+      })
+    }, 250)
+    return () => window.clearInterval(watch)
+  }, [element, selector])
+  return live
 }

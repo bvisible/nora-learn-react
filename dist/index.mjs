@@ -1801,6 +1801,10 @@ function NoraLearnProvider({ config = {}, children }) {
   }, [session.isCompleted, handleComplete]);
   const showStepPopover = !!(session.isActive && session.popoverElement && session.popoverStep && session.popoverStep === session.currentStep && session.popoverStep.highlight_actions?.length);
   const [bubbleRect, setBubbleRect] = useState5(null);
+  const liveTarget = useLiveTarget(
+    showStepPopover ? session.popoverElement : null,
+    session.popoverStep?.highlight_actions?.[0]?.selector
+  );
   const pointsAtNothing = !!session.currentStep && !session.currentStep.highlight_actions?.length;
   const sidebarTitle = decodeEntities(session.state?.title || session.state?.learn_title || "");
   return /* @__PURE__ */ jsxs6(
@@ -1849,11 +1853,11 @@ function NoraLearnProvider({ config = {}, children }) {
             onValidationFail: handleValidationFail
           }
         ),
-        session.isActive && /* @__PURE__ */ jsx7(StepVeil, { element: showStepPopover ? session.popoverElement : null, whole: pointsAtNothing }),
+        session.isActive && /* @__PURE__ */ jsx7(StepVeil, { element: liveTarget, whole: pointsAtNothing }),
         showStepPopover && /* @__PURE__ */ jsx7(
           StepPopover,
           {
-            element: session.popoverElement,
+            element: liveTarget,
             step: session.popoverStep,
             stepIndex: session.stepIndex,
             totalSteps: session.totalSteps,
@@ -1892,6 +1896,21 @@ function decodeEntities(text) {
     out = area.value;
   }
   return out;
+}
+function useLiveTarget(element, selector) {
+  const [live, setLive] = useState5(element);
+  useEffect6(() => {
+    setLive(element);
+    if (!element || !selector) return;
+    const watch = window.setInterval(() => {
+      setLive((current) => {
+        if (current && current.isConnected) return current;
+        return findVisibleElement(selector) || current;
+      });
+    }, 250);
+    return () => window.clearInterval(watch);
+  }, [element, selector]);
+  return live;
 }
 export {
   LearnPopup,

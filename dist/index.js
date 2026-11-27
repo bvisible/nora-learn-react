@@ -1859,6 +1859,10 @@ function NoraLearnProvider({ config = {}, children }) {
   }, [session.isCompleted, handleComplete]);
   const showStepPopover = !!(session.isActive && session.popoverElement && session.popoverStep && session.popoverStep === session.currentStep && session.popoverStep.highlight_actions?.length);
   const [bubbleRect, setBubbleRect] = (0, import_react7.useState)(null);
+  const liveTarget = useLiveTarget(
+    showStepPopover ? session.popoverElement : null,
+    session.popoverStep?.highlight_actions?.[0]?.selector
+  );
   const pointsAtNothing = !!session.currentStep && !session.currentStep.highlight_actions?.length;
   const sidebarTitle = decodeEntities(session.state?.title || session.state?.learn_title || "");
   return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
@@ -1907,11 +1911,11 @@ function NoraLearnProvider({ config = {}, children }) {
             onValidationFail: handleValidationFail
           }
         ),
-        session.isActive && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(StepVeil, { element: showStepPopover ? session.popoverElement : null, whole: pointsAtNothing }),
+        session.isActive && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(StepVeil, { element: liveTarget, whole: pointsAtNothing }),
         showStepPopover && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
           StepPopover,
           {
-            element: session.popoverElement,
+            element: liveTarget,
             step: session.popoverStep,
             stepIndex: session.stepIndex,
             totalSteps: session.totalSteps,
@@ -1950,6 +1954,21 @@ function decodeEntities(text) {
     out = area.value;
   }
   return out;
+}
+function useLiveTarget(element, selector) {
+  const [live, setLive] = (0, import_react7.useState)(element);
+  (0, import_react7.useEffect)(() => {
+    setLive(element);
+    if (!element || !selector) return;
+    const watch = window.setInterval(() => {
+      setLive((current) => {
+        if (current && current.isConnected) return current;
+        return findVisibleElement(selector) || current;
+      });
+    }, 250);
+    return () => window.clearInterval(watch);
+  }, [element, selector]);
+  return live;
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
