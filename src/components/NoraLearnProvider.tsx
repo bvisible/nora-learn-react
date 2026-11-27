@@ -83,7 +83,8 @@ export function NoraLearnProvider({ config = {}, children }: NoraLearnProviderPr
   // keeps it: it is not cleared from here)
   useEffect(() => {
     const saved = LearnSession.getSavedState()
-    const here = appOfPath((config.getCurrentRoute || (() => window.location.pathname))())
+    // the app by the browser's address, as the session saved it (an app's own router may give a path without it)
+    const here = appOfPath(window.location.pathname)
     if (saved && saved.app && saved.app === here && !session.isActive) {
       session.resumeLearn(saved.learn_name).then((ok) => {
         if (!ok) LearnSession.clearSavedState()

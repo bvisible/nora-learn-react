@@ -1748,7 +1748,7 @@ function NoraLearnProvider({ config = {}, children }) {
   }, []);
   useEffect6(() => {
     const saved = LearnSession.getSavedState();
-    const here = appOfPath((config.getCurrentRoute || (() => window.location.pathname))());
+    const here = appOfPath(window.location.pathname);
     if (saved && saved.app && saved.app === here && !session.isActive) {
       session.resumeLearn(saved.learn_name).then((ok) => {
         if (!ok) LearnSession.clearSavedState();
